@@ -1,0 +1,16 @@
+import express from "express";
+import cors from "cors";
+import userRoutes from "./API/Users.js";
+import medicineRoutes from "./API/medicines.js";
+
+export async function initializeServer() {
+  const app = express();
+  app.use(cors());
+  app.use(express.json());
+  app.get("/", (req, res) => res.send("Server is running..."));
+
+  // User Routes
+  app.use("/users", userRoutes);
+  app.use("/medicines", medicineRoutes);
+  return app;
+}

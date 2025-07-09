@@ -1,0 +1,62 @@
+import { Router } from "express";
+import { collections } from "../Config/db.js";
+
+const router = Router();
+
+router.post("/", async (req, res) => {
+  try {
+    const user = req.body;
+
+    if (!user.email) {
+      res.status(400).send("Email is required");
+      return;
+    }
+
+    const query = { email: user.email };
+    const existingUser = await collections.userCollection.findOne(query);
+
+    if (existingUser) {
+      return res
+        .status(200) // Changed from 409
+        .send({ message: "User already exists", insertedId: null });
+    }
+
+    const result = await collections.userCollection.insertOne(user);
+    res.status(201).send(result);
+  } catch (error) {
+    console.error("Error creating user:", error);
+    res.status(500).send(error.message);
+  }
+});
+
+router.get("/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+    if (!email) {
+      return res.status(400).send({ message: "Email parameter is required." });
+    }
+    const query = { email: email };
+
+    // This is the standard and correct way to define projection options.
+    const options = {
+      projection: {
+        role: 1, // 1 means include this field
+      },
+    };
+
+    // Pass the query and the options to findOne()
+    const user = await collections.userCollection.findOne(query, options);
+
+    if (user) {
+      // Now `user` will be a small object like `{ _id: ..., role: 'admin' }`
+      res.status(200).send(user);
+    } else {
+      res.status(404).send({ message: "User not found" });
+    }
+  } catch (error) {
+    console.error("Error fetching user role:", error);
+    res.status(500).send({ message: "Internal server error" });
+  }
+});
+
+export default router;
