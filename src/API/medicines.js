@@ -43,4 +43,31 @@ router.post("/", async (req, res) => {
   }
 });
 
+router.patch("/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const updateData = req.body;
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid medicine ID format." });
+    }
+    const filter = { _id: new ObjectId(id) };
+    const updateDoc = {
+      $set: updatedData,
+    };
+    const result = await collections.medicinesCollection.updateOne(
+      filter,
+      updateDoc
+    );
+    if (result.matchedCount === 0) {
+      return res.status(404).send({ message: "Medicine not found" });
+    }
+    res
+      .status(200)
+      .send({ message: "Medicine updated successfully", ...result });
+  } catch (error) {
+    console.error("Error updating medicine:", error);
+    res.status(500).send({ message: "Failed to update medicine" });
+  }
+});
+
 export default router;
