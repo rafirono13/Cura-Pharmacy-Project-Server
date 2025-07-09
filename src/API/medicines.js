@@ -3,6 +3,22 @@ import { collections } from "../Config/db.js";
 
 const router = Router();
 
+router.get("/", async (req, res) => {
+  try {
+    let query = {};
+    if (req.query.SellerEmail) {
+      query = { SellerEmail: req.query.SellerEmail };
+    }
+    const medicines = await collections.medicinesCollection
+      .find(query)
+      .toArray();
+    res.status(200).send(medicines);
+  } catch (error) {
+    console.error("Error fetching medicines:", error);
+    res.status(500).send({ message: "Failed to fetch medicines" });
+  }
+});
+
 router.post("/", async (req, res) => {
   try {
     const medicineData = req.body;
