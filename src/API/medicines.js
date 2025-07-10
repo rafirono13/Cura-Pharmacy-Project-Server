@@ -19,6 +19,26 @@ router.get("/", async (req, res) => {
   }
 });
 
+// ---Get a sinle medicine by its ID ---
+router.get("/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid medicine ID format." });
+    }
+    const query = { _id: new ObjectId(id) };
+    const medicine = await collections.medicinesCollection.findOne(query);
+
+    if (!medicine) {
+      return res.status(404).send({ message: "Medicine not found." });
+    }
+    res.status(200).send(medicine);
+  } catch (error) {
+    console.error("Error fetching single medicine:", error);
+    res.status(500).send({ message: "Failed to fetch medicine" });
+  }
+});
+
 router.post("/", async (req, res) => {
   try {
     const medicineData = req.body;
@@ -43,6 +63,7 @@ router.post("/", async (req, res) => {
   }
 });
 
+// Patch a specific medicine by its ID
 router.patch("/:id", async (req, res) => {
   try {
     const { id } = req.params;
@@ -67,6 +88,26 @@ router.patch("/:id", async (req, res) => {
   } catch (error) {
     console.error("Error updating medicine:", error);
     res.status(500).send({ message: "Failed to update medicine" });
+  }
+});
+// Delete a specific medicine by it's ID
+router.delete("/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid medicine ID format." });
+    }
+    const filter = { _id: new ObjectId(id) };
+    const result = await collections.medicinesCollection.deleteOne(filter);
+    if (result.deletedCount === 0) {
+      return res.status(404).send({ message: "Medicine not found." });
+    }
+    res
+      .status(200)
+      .send({ message: "Medicine deleted successfully", ...result });
+  } catch (error) {
+    console.error("Error deleting medicine:", error);
+    res.status(500).send({ message: "Failed to delete medicine" });
   }
 });
 
