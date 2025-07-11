@@ -18,7 +18,8 @@ export async function connectDB() {
     // Data Base collections
     collections.userCollection = database.collection("users");
     collections.medicinesCollection = database.collection("medicines");
-    // Data Base collections end
+    collections.adsCollection = database.collection("ads");
+
     console.log("✅ Successfully connected to MongoDB!");
   } catch (error) {
     console.error("❌ Error connecting to MongoDB:", error);
