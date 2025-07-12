@@ -3,6 +3,7 @@ import cors from "cors";
 import userRoutes from "./API/Users.js";
 import medicineRoutes from "./API/medicines.js";
 import adRoutes from "./API/ads.js";
+import paymentRoutes from "./API/payments.js";
 
 export async function initializeServer() {
   const app = express();
@@ -14,5 +15,6 @@ export async function initializeServer() {
   app.use("/users", userRoutes);
   app.use("/medicines", medicineRoutes);
   app.use("/ads", adRoutes);
+  app.use("/payments", paymentRoutes);
   return app;
 }
