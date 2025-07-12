@@ -4,6 +4,18 @@ import { ObjectId } from "mongodb";
 
 const router = Router();
 
+// Get Banners Public endpoints and approved by admin
+router.get("/banners", async (req, res) => {
+  try {
+    const query = { isBanner: true };
+    const banners = await collections.adsCollection.find(query).toArray();
+    res.status(200).send(banners);
+  } catch {
+    console.error("Error fetching banners:", error);
+    res.status(500).send({ message: "Failed to fetch banners" });
+  }
+});
+
 // GET all advertisement requests (or filter by seller)
 router.get("/", async (req, res) => {
   try {
