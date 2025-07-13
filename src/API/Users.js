@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { collections } from "../Config/db.js";
+import { ObjectId } from "mongodb";
 
 const router = Router();
 
@@ -12,6 +13,33 @@ router.get("/", async (req, res) => {
   } catch (error) {
     console.error("Error fetching all users:", error);
     res.status(500).send({ message: "Failed to fetch users" });
+  }
+});
+
+// Patch to update a user's role (for admin)
+router.patch("/:email", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { role } = req.body;
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid user ID format." });
+    }
+    if (!["user", "seller", "admin"].includes(role)) {
+      return res.status(400).send({ message: "Invalid role specified." });
+    }
+    const filter = { _id: new ObjectId(id) };
+    const updateDoc = { $set: { role: role } };
+    const result = await collections.userCollection.updateOne(
+      filter,
+      updateDoc
+    );
+    if (result.matchedCount === 0) {
+      return res.status(404).send({ message: "User not found." });
+    }
+    res.status(200).send({ message: "User role updated", ...result });
+  } catch (error) {
+    console.error("Error updating user role:", error);
+    res.status(500).send({ message: "Failed to update user role" });
   }
 });
 
