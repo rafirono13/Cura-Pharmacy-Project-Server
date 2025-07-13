@@ -20,7 +20,8 @@ router.get("/:email", async (req, res) => {
 // Post for add or update something in the cart
 router.post("/", async (req, res) => {
   try {
-    const { userEmail, medicineId, name, price, company } = req.body;
+    const { userEmail, medicineId, name, price, company, sellerEmail } =
+      req.body;
 
     if (!userEmail || !medicineId) {
       return res
@@ -38,6 +39,7 @@ router.post("/", async (req, res) => {
           price,
           company,
           quantity: 1, // Start with quantity 1
+          sellerEmail,
         },
       },
     };

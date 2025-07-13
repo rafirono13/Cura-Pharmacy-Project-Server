@@ -56,6 +56,22 @@ router.post("/", async (req, res) => {
     res.status(500).send({ message: "Failed to save payment." });
   }
 });
+// Get a single payment by transaction ID
+router.get("/:transactionId", async (req, res) => {
+  try {
+    const { transactionId } = req.params;
+    const payment = await collections.paymentsCollection.findOne({
+      transactionId,
+    });
+    if (!payment) {
+      return res.status(404).send({ message: "Payment not found." });
+    }
+    res.status(200).send(payment);
+  } catch (error) {
+    console.error("Error fetching payment:", error);
+    res.status(500).send({ message: "Failed to fetch payment details" });
+  }
+});
 
 // --- GET PAYMENT HISTORY FOR A SELLER ---
 router.get("/seller", async (req, res) => {
