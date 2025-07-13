@@ -3,10 +3,11 @@ import { collections } from "../Config/db.js";
 
 const router = Router();
 // Get cart for a specific user
-router.get("/email", async (req, res) => {
+router.get("/:email", async (req, res) => {
   try {
-    const { email } = req.query;
-    const cart = await collections.cartCollection.find({ email }).toArray();
+    const { email } = req.params;
+    const cart = await collections.cartCollection.findOne({ userEmail: email });
+
     if (!cart) {
       return res.status(200).send({ userEmail: email, items: [] });
     }
@@ -99,6 +100,30 @@ router.patch("/update-quantity", async (req, res) => {
     res.status(200).send(result.value);
   } catch {
     res.status(500).send({ message: "Failed to update quantity", error });
+  }
+});
+
+// Delete a specific item from the cart
+router.delete("/item", async (req, res) => {
+  try {
+    const { userEmail, medicineId } = req.body;
+    if (!userEmail || !medicineId) {
+      return res
+        .status(400)
+        .send({ message: "Email and medicine ID are required." });
+    }
+
+    const query = { userEmail };
+    const update = { $pull: { items: { medicineId } } };
+    const result = await collections.cartCollection.findOneAndUpdate(
+      query,
+      update,
+      { returnDocument: "after" }
+    );
+
+    res.status(200).send(result.value);
+  } catch (error) {
+    res.status(500).send({ message: "Failed to remove item", error });
   }
 });
 
