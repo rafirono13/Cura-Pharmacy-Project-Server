@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { collections } from "../Config/db";
+import { collections } from "../Config/db.js";
 
 const router = Router();
 // Get cart for a specific user
@@ -21,7 +21,6 @@ router.post("/", async (req, res) => {
   try {
     const { userEmail, medicineId, name, price, company } = req.body;
 
-    // Basic validation
     if (!userEmail || !medicineId) {
       return res
         .status(400)
@@ -69,6 +68,37 @@ router.post("/", async (req, res) => {
     }
   } catch (error) {
     res.status(500).send({ message: "Failed to add to cart", error });
+  }
+});
+// patch update an item's quantity
+router.patch("/update-quantity", async (req, res) => {
+  try {
+    const { userEmail, medicineId, quantity } = req.body;
+    if (!userEmail || !medicineId || quantity === undefined) {
+      return res.status(400).send({
+        message: "User email, medicine ID, and quantity are required.",
+      });
+    }
+    if (quantity <= 0) {
+      // If quantity is 0 or less, remove the item instead
+      const result = await collections.cartCollection.updateOne(
+        { userEmail },
+        { $pull: { items: { medicineId } } },
+        { returnDocument: "after" }
+      );
+      return res.status(200).send(result.value);
+    }
+    // OtherWise update the quantity
+    const query = { userEmail, "items.medicineId": medicineId };
+    const update = { $set: { "items.$.quantity": quantity } };
+    const result = await collections.cartCollection.findOneAndUpdate(
+      query,
+      update,
+      { returnDocument: "after" }
+    );
+    res.status(200).send(result.value);
+  } catch {
+    res.status(500).send({ message: "Failed to update quantity", error });
   }
 });
 
