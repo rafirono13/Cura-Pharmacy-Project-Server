@@ -1,6 +1,5 @@
 import { Router } from "express";
 import { collections } from "../Config/db.js";
-import router from "./payments";
 import { ObjectId } from "mongodb";
 
 const router = Router();
@@ -54,3 +53,5 @@ router.delete("/:id", async (req, res) => {
     res.status(500).send({ message: "Failed to delete category" });
   }
 });
+
+export default router;
