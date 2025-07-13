@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { collections } from "../Config/db.js";
+import router from "./payments";
+import { ObjectId } from "mongodb";
 
 const router = Router();
 
@@ -29,5 +31,26 @@ router.post("/", async (req, res) => {
   } catch (error) {
     console.error("Error adding categories:", error);
     res.status(500).send({ message: "Failed to add categories" });
+  }
+});
+
+//  Delete category/:id admin only-route
+router.delete("/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid ID format." });
+    }
+    const query = { _id: new ObjectId(id) };
+    const result = await collections.categoriesCollection.deleteOne(query);
+    if (result.deletedCount === 0) {
+      return res.status(404).send({ message: "Category not found." });
+    }
+    res
+      .status(200)
+      .send({ message: "Category deleted successfully", ...result });
+  } catch (error) {
+    console.error("Error deleting category:", error);
+    res.status(500).send({ message: "Failed to delete category" });
   }
 });
