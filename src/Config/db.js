@@ -22,7 +22,6 @@ export async function connectDB() {
     collections.paymentsCollection = database.collection("payments");
     collections.categoriesCollection = database.collection("categories");
     collections.cartCollection = database.collection("cart");
-
     console.log("✅ Successfully connected to MongoDB!");
   } catch (error) {
     console.error("❌ Error connecting to MongoDB:", error);
