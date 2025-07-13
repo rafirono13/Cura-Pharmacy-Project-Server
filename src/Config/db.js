@@ -20,6 +20,7 @@ export async function connectDB() {
     collections.medicinesCollection = database.collection("medicines");
     collections.adsCollection = database.collection("ads");
     collections.paymentsCollection = database.collection("payments");
+    collections.categoriesCollection = database.collection("categories");
 
     console.log("✅ Successfully connected to MongoDB!");
   } catch (error) {
