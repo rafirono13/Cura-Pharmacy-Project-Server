@@ -3,6 +3,19 @@ import { collections } from "../Config/db.js";
 
 const router = Router();
 
+// New routes
+// GET all users (for admin)
+router.get("/", async (req, res) => {
+  try {
+    const users = await collections.userCollection.find().toArray();
+    res.status(200).send(users);
+  } catch (error) {
+    console.error("Error fetching all users:", error);
+    res.status(500).send({ message: "Failed to fetch users" });
+  }
+});
+
+// Old routes
 router.post("/", async (req, res) => {
   try {
     const user = req.body;
