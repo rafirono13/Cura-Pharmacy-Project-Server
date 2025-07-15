@@ -7,6 +7,7 @@ import paymentRoutes from "./API/payments.js";
 import bannerRoutes from "./API/Banner.js";
 import categoryRoutes from "./API/categories.js";
 import cartRoutes from "./API/cart.js";
+import salesRoutes from "./API/sales.js";
 
 export async function initializeServer() {
   const app = express();
@@ -22,5 +23,6 @@ export async function initializeServer() {
   app.use("/banners", bannerRoutes);
   app.use("/categories", categoryRoutes);
   app.use("/cart", cartRoutes);
+  app.use("/sales-report", salesRoutes);
   return app;
 }

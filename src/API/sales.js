@@ -3,40 +3,56 @@ import { collections } from "../Config/db.js";
 
 const router = Router();
 
-// GET /sales-report
-// This route generates a sales report, optionally filtered by a date range.
 router.get("/", async (req, res) => {
   try {
     const { startDate, endDate } = req.query;
-
-    // --- Start of the Aggregation Pipeline ---
     const pipeline = [];
 
-    // Stage 1: Match only 'paid' orders.
     const matchStage = {
       $match: { status: "paid" },
     };
 
-    // If startDate and endDate are provided, add a date filter to the match stage.
     if (startDate && endDate) {
+      const start = new Date(startDate);
+      const end = new Date(endDate);
+
+      const startOfDay = new Date(
+        Date.UTC(
+          start.getUTCFullYear(),
+          start.getUTCMonth(),
+          start.getUTCDate(),
+          0,
+          0,
+          0,
+          0
+        )
+      );
+
+      // This creates a date at the very end of the specified day in UTC.
+      const endOfDay = new Date(
+        Date.UTC(
+          end.getUTCFullYear(),
+          end.getUTCMonth(),
+          end.getUTCDate(),
+          23,
+          59,
+          59,
+          999
+        )
+      );
+
       matchStage.$match.createdAt = {
-        $gte: new Date(startDate),
-        $lte: new Date(endDate),
+        $gte: startOfDay,
+        $lte: endOfDay,
       };
     }
     pipeline.push(matchStage);
 
-    // Stage 2: Deconstruct the 'items' array.
-    // This creates a separate document for each medicine in an order.
-    pipeline.push({
-      $unwind: "$items",
-    });
+    pipeline.push({ $unwind: "$items" });
 
-    // Stage 3: Reshape the data for the report.
-    // We'll select and rename fields to be more report-friendly.
     pipeline.push({
       $project: {
-        _id: 0, // Exclude the default _id
+        _id: 0,
         medicineName: "$items.name",
         sellerEmail: "$items.sellerEmail",
         buyerEmail: "$userEmail",
@@ -47,16 +63,11 @@ router.get("/", async (req, res) => {
       },
     });
 
-    // Stage 4: Sort the results by date, newest first.
-    pipeline.push({
-      $sort: { saleDate: -1 },
-    });
-    // --- End of the Aggregation Pipeline ---
+    pipeline.push({ $sort: { saleDate: -1 } });
 
     const salesReport = await collections.paymentsCollection
       .aggregate(pipeline)
       .toArray();
-
     res.status(200).send(salesReport);
   } catch (error) {
     console.error("Error generating sales report:", error);
