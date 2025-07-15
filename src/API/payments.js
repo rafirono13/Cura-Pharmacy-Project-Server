@@ -6,64 +6,32 @@ import { ObjectId } from "mongodb";
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 const router = Router();
 
-// STEP 1: INITIATE a pending payment from the cart.
+// --- POST/PATCH Routes ---
+
+// INITIATE a pending payment from the cart.
 router.post("/initiate", async (req, res) => {
   try {
     const { userEmail, items, amount } = req.body;
-    const newPendingPayment = {
-      userEmail,
-      items,
-      amount,
-      status: "pending",
-      createdAt: new Date(),
-      transactionId: null,
-    };
-
-    // ✅ THE FIX: Changed pendingPaymentsCollection to the correct paymentsCollection
-    const result = await collections.paymentsCollection.insertOne(
-      newPendingPayment
-    );
-    res.status(201).send(result);
-  } catch (error) {
-    console.error("Error initiating payment:", error);
-    res.status(500).send({ message: "Failed to initiate payment" });
-  }
-});
-
-// STEP 2: COMPLETE the payment after successful Stripe interaction.
-router.patch("/:id/complete", async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { transactionId } = req.body;
-
-    const filter = { _id: new ObjectId(id) };
+    const filter = { userEmail: userEmail, status: "pending" };
     const updateDoc = {
       $set: {
-        status: "paid",
-        transactionId: transactionId,
+        userEmail,
+        items,
+        amount,
+        status: "pending",
+        createdAt: new Date(),
       },
     };
-
-    const result = await collections.paymentsCollection.updateOne(
-      filter,
-      updateDoc
-    );
-
-    const payment = await collections.paymentsCollection.findOne(filter);
-    if (payment) {
-      await collections.cartCollection.deleteOne({
-        userEmail: payment.userEmail,
-      });
-    }
-
-    res.status(200).send(result);
+    const options = { upsert: true };
+    await collections.paymentsCollection.updateOne(filter, updateDoc, options);
+    const pendingOrder = await collections.paymentsCollection.findOne(filter);
+    res.status(201).send(pendingOrder);
   } catch (error) {
-    console.error("Error completing payment:", error);
-    res.status(500).send({ message: "Failed to complete payment." });
+    res.status(500).send({ message: "Failed to initiate payment." });
   }
 });
 
-// --- CREATE PAYMENT INTENT (Stripe) ---
+// CREATE PAYMENT INTENT (Stripe)
 router.post("/create-payment-intent", async (req, res) => {
   try {
     const { price } = req.body;
@@ -82,9 +50,51 @@ router.post("/create-payment-intent", async (req, res) => {
   }
 });
 
-// --- Other GET routes ---
+// COMPLETE the payment after successful Stripe interaction.
+router.patch("/:id/complete", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { transactionId } = req.body;
+    const filter = { _id: new ObjectId(id) };
+    const updateDoc = {
+      $set: { status: "paid", transactionId: transactionId },
+    };
+    await collections.paymentsCollection.updateOne(filter, updateDoc);
+    const payment = await collections.paymentsCollection.findOne(filter);
+    if (payment) {
+      await collections.cartCollection.deleteOne({
+        userEmail: payment.userEmail,
+      });
+    }
+    res.status(200).send({ message: "Payment completed successfully." });
+  } catch (error) {
+    res.status(500).send({ message: "Failed to complete payment." });
+  }
+});
 
-// GET user's payment history
+// --- GET Routes (Reordered for correctness) ---
+
+// GET seller's payment history (Specific route)
+router.get("/seller", async (req, res) => {
+  try {
+    const { email } = req.query;
+    if (!email) {
+      return res
+        .status(400)
+        .send({ message: "Seller email query is required." });
+    }
+    const query = { "items.sellerEmail": email };
+    const payments = await collections.paymentsCollection
+      .find(query)
+      .sort({ createdAt: -1 })
+      .toArray();
+    res.status(200).send(payments);
+  } catch (error) {
+    res.status(500).send({ message: "Failed to fetch payment history" });
+  }
+});
+
+// GET user's payment history (Specific route)
 router.get("/history/:email", async (req, res) => {
   try {
     const { email } = req.params;
@@ -103,7 +113,6 @@ router.get("/:id", async (req, res) => {
   try {
     const { id } = req.params;
     let payment;
-
     if (ObjectId.isValid(id)) {
       payment = await collections.paymentsCollection.findOne({
         _id: new ObjectId(id),
@@ -123,43 +132,24 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// GET seller's payment history
-router.get("/seller", async (req, res) => {
-  try {
-    const { email } = req.query;
-    if (!email) {
-      return res
-        .status(400)
-        .send({ message: "Seller email query is required." });
-    }
-    const query = { "items.sellerEmail": email };
-    const payments = await collections.paymentsCollection.find(query).toArray();
-    res.status(200).send(payments);
-  } catch (error) {
-    res.status(500).send({ message: "Failed to fetch payment history" });
-  }
-});
+// --- DELETE Route ---
 
+// DELETE a pending payment (cancel order)
 router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
-
     if (!ObjectId.isValid(id)) {
       return res.status(400).send({ message: "Invalid payment ID format." });
     }
-
     const filter = { _id: new ObjectId(id), status: "pending" };
     const result = await collections.paymentsCollection.deleteOne(filter);
-
     if (result.deletedCount === 0) {
       return res
         .status(404)
         .send({ message: "Pending payment not found or already processed." });
     }
-
     res.status(200).send({ message: "Pending payment cancelled.", ...result });
   } catch (error) {
-    console.error("Error cancelling payment:", error);
     res.status(500).send({ message: "Failed to cancel payment." });
   }
 });
