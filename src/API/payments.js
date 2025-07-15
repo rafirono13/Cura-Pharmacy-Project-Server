@@ -6,6 +6,20 @@ import { ObjectId } from "mongodb";
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 const router = Router();
 
+// --- ADMIN ROUTE TO GET ALL PAYMENTS ---
+router.get("/admin/all", async (req, res) => {
+  try {
+    const payments = await collections.paymentsCollection
+      .find()
+      .sort({ createdAt: -1 })
+      .toArray();
+    res.status(200).send(payments);
+  } catch (error) {
+    console.error("Error fetching all payments for admin:", error);
+    res.status(500).send({ message: "Failed to fetch all payments" });
+  }
+});
+
 // --- POST/PATCH Routes ---
 
 // INITIATE a pending payment from the cart.
@@ -36,8 +50,11 @@ router.post("/create-payment-intent", async (req, res) => {
   try {
     const { price } = req.body;
     const amount = parseInt(price * 100);
-    if (!amount || amount < 5000) {
-      return res.status(400).send({ message: "Invalid amount." });
+    // A minimum amount is often required. 50 here is 0.50 BDT.
+    if (!amount || amount < 50) {
+      return res
+        .status(400)
+        .send({ message: "Invalid amount. Minimum is 0.50 BDT" });
     }
     const paymentIntent = await stripe.paymentIntents.create({
       amount: amount,
@@ -72,9 +89,38 @@ router.patch("/:id/complete", async (req, res) => {
   }
 });
 
-// --- GET Routes (Reordered for correctness) ---
+// --- THE FIX: ADD THIS MISSING ROUTE ---
+// ADMIN ROUTE TO ACCEPT A PAYMENT
+router.patch("/:id/accept", async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid payment ID format." });
+    }
+    const filter = { _id: new ObjectId(id), status: "pending" };
+    const updateDoc = {
+      $set: { status: "paid" },
+    };
+    const result = await collections.paymentsCollection.updateOne(
+      filter,
+      updateDoc
+    );
 
-// GET seller's payment history (Specific route)
+    if (result.matchedCount === 0) {
+      return res
+        .status(404)
+        .send({ message: "Pending payment not found or already accepted." });
+    }
+    res.status(200).send({ message: "Payment accepted.", ...result });
+  } catch (error) {
+    console.error("Error accepting payment:", error);
+    res.status(500).send({ message: "Failed to accept payment." });
+  }
+});
+
+// --- GET Routes ---
+
+// GET seller's payment history
 router.get("/seller", async (req, res) => {
   try {
     const { email } = req.query;
@@ -94,7 +140,7 @@ router.get("/seller", async (req, res) => {
   }
 });
 
-// GET user's payment history (Specific route)
+// GET user's payment history
 router.get("/history/:email", async (req, res) => {
   try {
     const { email } = req.params;
@@ -108,7 +154,7 @@ router.get("/history/:email", async (req, res) => {
   }
 });
 
-// GET a single payment by its ID or Transaction ID
+// GET a single payment by its ID
 router.get("/:id", async (req, res) => {
   try {
     const { id } = req.params;
