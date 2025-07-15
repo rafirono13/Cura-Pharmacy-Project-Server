@@ -3,6 +3,98 @@ import { collections } from "../Config/db.js";
 
 const router = Router();
 
+// Route to get sales statistics for a specific seller
+router.get("/seller-stats", async (req, res) => {
+  try {
+    const { email } = req.query;
+    if (!email) {
+      return res.status(400).send({ message: "Seller email is required." });
+    }
+
+    const pipeline = [
+      // 1. Find all payments that contain at least one item from the seller
+      { $match: { "items.sellerEmail": email } },
+      // 2. Deconstruct the items array to process each item individually
+      { $unwind: "$items" },
+      // 3. Filter again to only keep items from the specific seller
+      { $match: { "items.sellerEmail": email } },
+      // 4. Group by payment status and calculate totals for this seller's items
+      {
+        $group: {
+          _id: "$status", // Group by 'paid' or 'pending'
+          totalAmount: {
+            $sum: { $multiply: ["$items.price", "$items.quantity"] },
+          },
+        },
+      },
+    ];
+
+    const results = await collections.paymentsCollection
+      .aggregate(pipeline)
+      .toArray();
+
+    // Initialize stats
+    let paidTotal = 0;
+    let pendingTotal = 0;
+
+    results.forEach((result) => {
+      if (result._id === "paid") {
+        paidTotal = result.totalAmount;
+      } else if (result._id === "pending") {
+        pendingTotal = result.totalAmount;
+      }
+    });
+
+    res.status(200).send({ paidTotal, pendingTotal });
+  } catch (error) {
+    console.error("Error fetching seller stats:", error);
+    res.status(500).send({ message: "Failed to fetch seller statistics" });
+  }
+});
+
+// Route to get overall sales statistics for the admin homepage
+router.get("/admin-stats", async (req, res) => {
+  try {
+    const pipeline = [
+      {
+        $group: {
+          _id: "$status",
+          totalAmount: { $sum: "$amount" },
+        },
+      },
+    ];
+
+    const results = await collections.paymentsCollection
+      .aggregate(pipeline)
+      .toArray();
+
+    // Initialize stats
+    let paidTotal = 0;
+    let pendingTotal = 0;
+
+    // Process the aggregation results
+    results.forEach((result) => {
+      if (result._id === "paid") {
+        paidTotal = result.totalAmount;
+      } else if (result._id === "pending") {
+        pendingTotal = result.totalAmount;
+      }
+    });
+
+    // Total revenue is the sum of all *paid* transactions
+    const totalRevenue = paidTotal;
+
+    res.status(200).send({
+      totalRevenue,
+      paidTotal,
+      pendingTotal,
+    });
+  } catch (error) {
+    console.error("Error fetching admin stats:", error);
+    res.status(500).send({ message: "Failed to fetch admin statistics" });
+  }
+});
+
 router.get("/", async (req, res) => {
   try {
     const { startDate, endDate } = req.query;
