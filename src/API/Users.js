@@ -1,11 +1,13 @@
 import { Router } from "express";
 import { collections } from "../Config/db.js";
 import { ObjectId } from "mongodb";
+import verifyToken from "../Middlewares/verifyToken.js";
+import verifyAdmin from "../Middlewares/verifyAdmin.js";
 
 const router = Router();
 
-// GET all users (for admin)
-router.get("/", async (req, res) => {
+// GET all users (Admin Only)
+router.get("/", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const users = await collections.userCollection.find().toArray();
     res.status(200).send(users);
@@ -14,8 +16,8 @@ router.get("/", async (req, res) => {
   }
 });
 
-// PATCH to update a user's role (for admin)
-router.patch("/:id/role", async (req, res) => {
+// PATCH to update a user's role (Admin Only)
+router.patch("/:id/role", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { role } = req.body;
@@ -39,12 +41,18 @@ router.patch("/:id/role", async (req, res) => {
   }
 });
 
-// --- NEW: PATCH route to update a user's own profile ---
-// This route uses the user's email as the identifier.
-router.patch("/profile/:email", async (req, res) => {
+// PATCH route to update a user's own profile (Logged-in User)
+router.patch("/profile/:email", verifyToken, async (req, res) => {
   try {
     const { email } = req.params;
     const { username, photoURL } = req.body;
+
+    // Security check: Ensure the logged-in user can only update their own profile
+    if (req.user.email !== email) {
+      return res
+        .status(403)
+        .send({ message: "Forbidden: You can only update your own profile." });
+    }
 
     if (!username || !photoURL) {
       return res
@@ -74,7 +82,7 @@ router.patch("/profile/:email", async (req, res) => {
   }
 });
 
-// POST a new user
+// POST a new user (Public) - No changes, remains public for registration
 router.post("/", async (req, res) => {
   try {
     const user = req.body;
@@ -90,13 +98,22 @@ router.post("/", async (req, res) => {
   }
 });
 
-// GET a user's role by email
-router.get("/:email", async (req, res) => {
+// GET a user's role by email (Logged-in User, for self)
+router.get("/:email", verifyToken, async (req, res) => {
   try {
     const email = req.params.email;
+
+    // Security check: Ensure the token's email matches the requested email
+    if (req.user.email !== email) {
+      return res
+        .status(403)
+        .send({ message: "Forbidden: You can only access your own role." });
+    }
+
     const query = { email: email };
-    const options = { projection: { role: 1 } };
-    const user = await collections.userCollection.findOne(query, options);
+    // The projection is removed to send the whole user object, as the original code implies.
+    // If you only need the role, you can add back: const options = { projection: { role: 1 } };
+    const user = await collections.userCollection.findOne(query);
 
     if (user) return res.status(200).send(user);
     res.status(404).send({ message: "User not found" });

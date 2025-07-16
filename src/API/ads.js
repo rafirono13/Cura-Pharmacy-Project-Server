@@ -1,14 +1,23 @@
 import { Router } from "express";
 import { collections } from "../Config/db.js";
 import { ObjectId } from "mongodb";
+import verifyToken from "../Middlewares/verifyToken.js";
+import verifyAdmin from "../Middlewares/verifyAdmin.js";
+import verifySeller from "../Middlewares/verifySeller.js";
 
 const router = Router();
 
-// GET all advertisement requests (or filter by seller)
-router.get("/", async (req, res) => {
+// GET all advertisement requests (Protected for logged-in users)
+router.get("/", verifyToken, async (req, res) => {
   try {
     let query = {};
     if (req.query.sellerEmail) {
+      // Security check: ensure a seller can only query their own ads
+      if (req.user.email !== req.query.sellerEmail) {
+        return res.status(403).send({
+          message: "Forbidden: You can only view your own ad requests.",
+        });
+      }
       query = { sellerEmail: req.query.sellerEmail };
     }
     const ads = await collections.adsCollection.find(query).toArray();
@@ -19,8 +28,8 @@ router.get("/", async (req, res) => {
   }
 });
 
-// POST a new advertisement request
-router.post("/", async (req, res) => {
+// POST a new advertisement request (Seller Only)
+router.post("/", verifyToken, verifySeller, async (req, res) => {
   try {
     const adRequestData = req.body;
     const existingAd = await collections.adsCollection.findOne({
@@ -31,11 +40,7 @@ router.post("/", async (req, res) => {
         message: "An advertisement request for this medicine already exists.",
       });
     }
-    const newAd = {
-      ...adRequestData,
-      isBanner: false,
-      createdAt: new Date(),
-    };
+    const newAd = { ...adRequestData, isBanner: false, createdAt: new Date() };
     const result = await collections.adsCollection.insertOne(newAd);
     res.status(201).send(result);
   } catch (error) {
@@ -44,28 +49,20 @@ router.post("/", async (req, res) => {
   }
 });
 
-// PATCH route to toggle the isBanner status
-router.patch("/:id/toggle", async (req, res) => {
+// PATCH route to toggle the isBanner status (Admin Only)
+router.patch("/:id/toggle", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     if (!ObjectId.isValid(id)) {
       return res.status(400).send({ message: "Invalid ad ID format." });
     }
-
     const filter = { _id: new ObjectId(id) };
-
-    // find the ad to get its current isBanner status
     const ad = await collections.adsCollection.findOne(filter);
     if (!ad) {
       return res.status(404).send({ message: "Advertisement not found." });
     }
-
-    // Toggle the boolean value
     const newStatus = !ad.isBanner;
-    const updateDoc = {
-      $set: { isBanner: newStatus },
-    };
-
+    const updateDoc = { $set: { isBanner: newStatus } };
     const result = await collections.adsCollection.updateOne(filter, updateDoc);
     res.status(200).send({ message: "Banner status updated", ...result });
   } catch (error) {

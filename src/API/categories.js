@@ -1,10 +1,12 @@
 import { Router } from "express";
 import { collections } from "../Config/db.js";
 import { ObjectId } from "mongodb";
+import verifyToken from "../Middlewares/verifyToken.js";
+import verifyAdmin from "../Middlewares/verifyAdmin.js";
 
 const router = Router();
 
-// get Categories publi route to fetch all the categoris for the dropdowns
+// GET Categories (Public) - No changes
 router.get("/", async (req, res) => {
   try {
     const categories = await collections.categoriesCollection.find().toArray();
@@ -15,9 +17,8 @@ router.get("/", async (req, res) => {
   }
 });
 
-// POST a new category admin-only route
-
-router.post("/", async (req, res) => {
+// POST a new category (Admin Only)
+router.post("/", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const newCategory = req.body;
     if (!newCategory.name) {
@@ -33,8 +34,8 @@ router.post("/", async (req, res) => {
   }
 });
 
-//  Delete category/:id admin only-route
-router.delete("/:id", async (req, res) => {
+// DELETE category/:id (Admin Only)
+router.delete("/:id", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     if (!ObjectId.isValid(id)) {

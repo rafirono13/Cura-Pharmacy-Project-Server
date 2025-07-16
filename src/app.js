@@ -4,7 +4,7 @@ import userRoutes from "./API/Users.js";
 import medicineRoutes from "./API/medicines.js";
 import adRoutes from "./API/ads.js";
 import paymentRoutes from "./API/payments.js";
-import bannerRoutes from "./API/Banner.js";
+import bannerRoutes from "./API/banner.js";
 import categoryRoutes from "./API/categories.js";
 import cartRoutes from "./API/cart.js";
 import salesRoutes from "./API/sales.js";

@@ -1,55 +1,49 @@
 import { Router } from "express";
 import { collections } from "../Config/db.js";
 import { ObjectId } from "mongodb";
+import verifyToken from "../Middlewares/verifyToken.js";
+import verifyAdmin from "../Middlewares/verifyAdmin.js";
+import verifySeller from "../Middlewares/verifySeller.js";
 
 const router = Router();
 
-// GET all medicines with search, sort, and pagination
+// GET all medicines (Public) - this is for the public shop
 router.get("/", async (req, res) => {
   try {
-    const { search, sort, sellerEmail, page = 1, limit = 10 } = req.query;
-
+    const {
+      search,
+      sort,
+      category,
+      sellerEmail,
+      page = 1,
+      limit = 10,
+    } = req.query;
     let query = {};
-
-    // --- Filter by Seller ---
-    if (sellerEmail) {
-      query.sellerEmail = sellerEmail;
-    }
-
-    // --- Search Logic ---
+    if (sellerEmail) query.sellerEmail = sellerEmail;
+    if (category) query.category = category;
     if (search) {
       query.$or = [
         { name: { $regex: search, $options: "i" } },
         { genericName: { $regex: search, $options: "i" } },
         { company: { $regex: search, $options: "i" } },
+        { category: { $regex: search, $options: "i" } },
       ];
     }
-
-    // --- Sort Logic ---
     let sortOptions = {};
-    if (sort === "asc") {
-      sortOptions.price = 1;
-    } else if (sort === "desc") {
-      sortOptions.price = -1;
-    }
-
-    // --- Pagination Logic ---
+    if (sort === "asc") sortOptions.price = 1;
+    else if (sort === "desc") sortOptions.price = -1;
     const pageNumber = parseInt(page);
     const limitNumber = parseInt(limit);
     const skip = (pageNumber - 1) * limitNumber;
-
-    // --- Database Query ---
     const medicines = await collections.medicinesCollection
       .find(query)
       .sort(sortOptions)
       .skip(skip)
       .limit(limitNumber)
       .toArray();
-
     const totalMedicines = await collections.medicinesCollection.countDocuments(
       query
     );
-
     res.status(200).send({
       medicines,
       totalMedicines,
@@ -62,18 +56,16 @@ router.get("/", async (req, res) => {
   }
 });
 
-// GET a single medicine by its ID
+// GET a single medicine by its ID (Public) - No changes
 router.get("/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    if (!ObjectId.isValid(id)) {
+    if (!ObjectId.isValid(id))
       return res.status(400).send({ message: "Invalid ID format." });
-    }
     const query = { _id: new ObjectId(id) };
     const medicine = await collections.medicinesCollection.findOne(query);
-    if (!medicine) {
+    if (!medicine)
       return res.status(404).send({ message: "Medicine not found." });
-    }
     res.status(200).send(medicine);
   } catch (error) {
     console.error("Error fetching single medicine:", error);
@@ -81,10 +73,16 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// POST a new medicine
-router.post("/", async (req, res) => {
+// POST a new medicine (Seller Only)
+router.post("/", verifyToken, verifySeller, async (req, res) => {
   try {
     const medicineData = req.body;
+    // Ensure the seller email from the token matches the one in the body
+    if (req.user.email !== medicineData.sellerEmail) {
+      return res.status(403).send({
+        message: "Forbidden: You can only add medicines for yourself.",
+      });
+    }
     const trackingId = `CURA-MED-${Date.now()}`;
     const newMedicine = {
       ...medicineData,
@@ -100,27 +98,33 @@ router.post("/", async (req, res) => {
   }
 });
 
-// PATCH (update) a medicine
-router.patch("/:id", async (req, res) => {
+// PATCH (update) a medicine (Seller Only, for their own medicine)
+router.patch("/:id", verifyToken, verifySeller, async (req, res) => {
   try {
     const { id } = req.params;
     const updatedData = req.body;
-    if (!ObjectId.isValid(id)) {
+    if (!ObjectId.isValid(id))
       return res.status(400).send({ message: "Invalid ID format." });
+
+    // Security Check: Ensure the seller owns this medicine
+    const medicineToUpdate = await collections.medicinesCollection.findOne({
+      _id: new ObjectId(id),
+    });
+    if (medicineToUpdate?.sellerEmail !== req.user.email) {
+      return res
+        .status(403)
+        .send({ message: "Forbidden: You do not own this medicine." });
     }
 
     delete updatedData._id;
-
     const filter = { _id: new ObjectId(id) };
     const updateDoc = { $set: updatedData };
     const result = await collections.medicinesCollection.updateOne(
       filter,
       updateDoc
     );
-
-    if (result.matchedCount === 0) {
+    if (result.matchedCount === 0)
       return res.status(404).send({ message: "Medicine not found." });
-    }
     res
       .status(200)
       .send({ message: "Medicine updated successfully", ...result });
@@ -130,18 +134,16 @@ router.patch("/:id", async (req, res) => {
   }
 });
 
-// DELETE a medicine
-router.delete("/:id", async (req, res) => {
+// DELETE a medicine (Admin Only)
+router.delete("/:id", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const { id } = req.params;
-    if (!ObjectId.isValid(id)) {
+    if (!ObjectId.isValid(id))
       return res.status(400).send({ message: "Invalid ID format." });
-    }
     const query = { _id: new ObjectId(id) };
     const result = await collections.medicinesCollection.deleteOne(query);
-    if (result.deletedCount === 0) {
+    if (result.deletedCount === 0)
       return res.status(404).send({ message: "Medicine not found." });
-    }
     res
       .status(200)
       .send({ message: "Medicine deleted successfully", ...result });

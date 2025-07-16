@@ -2,19 +2,23 @@ import { Router } from "express";
 import { collections } from "../Config/db.js";
 import Stripe from "stripe";
 import { ObjectId } from "mongodb";
+import verifyToken from "../Middlewares/verifyToken.js";
+import verifyAdmin from "../Middlewares/verifyAdmin.js";
+import verifySeller from "../Middlewares/verifySeller.js";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 const router = Router();
 
-// Route to get statistics for a single user's dashboard
-router.get("/user-stats", async (req, res) => {
+// GET user's own stats (Protected)
+router.get("/user-stats", verifyToken, async (req, res) => {
   try {
     const { email } = req.query;
-    if (!email) {
-      return res.status(400).send({ message: "User email is required." });
+    if (req.user.email !== email) {
+      return res
+        .status(403)
+        .send({ message: "Forbidden: You can only access your own stats." });
     }
-
-    // Pipeline to calculate stats based on payment status
+    // ... (rest of logic unchanged)
     const pipeline = [
       { $match: { userEmail: email } },
       {
@@ -25,36 +29,25 @@ router.get("/user-stats", async (req, res) => {
         },
       },
     ];
-
     const results = await collections.paymentsCollection
       .aggregate(pipeline)
       .toArray();
-
-    // Initialize stats
-    let totalSpent = 0;
-    let totalOrders = 0;
-    let pendingOrders = 0;
-
-    // Process the aggregated data
+    let totalSpent = 0,
+      totalOrders = 0,
+      pendingOrders = 0;
     results.forEach((result) => {
       totalOrders += result.orderCount;
-      if (result._id === "paid") {
-        totalSpent = result.totalAmount;
-      }
-      if (result._id === "pending") {
-        pendingOrders = result.orderCount;
-      }
+      if (result._id === "paid") totalSpent = result.totalAmount;
+      if (result._id === "pending") pendingOrders = result.orderCount;
     });
-
     res.status(200).send({ totalSpent, totalOrders, pendingOrders });
   } catch (error) {
-    console.error("Error fetching user stats:", error);
     res.status(500).send({ message: "Failed to fetch user statistics" });
   }
 });
 
-// --- ADMIN ROUTE TO GET ALL PAYMENTS ---
-router.get("/admin/all", async (req, res) => {
+// GET all payments (Admin Only)
+router.get("/admin/all", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const payments = await collections.paymentsCollection
       .find()
@@ -62,17 +55,20 @@ router.get("/admin/all", async (req, res) => {
       .toArray();
     res.status(200).send(payments);
   } catch (error) {
-    console.error("Error fetching all payments for admin:", error);
     res.status(500).send({ message: "Failed to fetch all payments" });
   }
 });
 
-// --- POST/PATCH Routes ---
-
-// INITIATE a pending payment from the cart.
-router.post("/initiate", async (req, res) => {
+// INITIATE a pending payment (Protected)
+router.post("/initiate", verifyToken, async (req, res) => {
   try {
     const { userEmail, items, amount } = req.body;
+    if (req.user.email !== userEmail) {
+      return res.status(403).send({
+        message: "Forbidden: You can only initiate payments for yourself.",
+      });
+    }
+    // ... (rest of logic unchanged)
     const filter = { userEmail: userEmail, status: "pending" };
     const updateDoc = {
       $set: {
@@ -92,17 +88,15 @@ router.post("/initiate", async (req, res) => {
   }
 });
 
-// CREATE PAYMENT INTENT (Stripe)
-router.post("/create-payment-intent", async (req, res) => {
+// CREATE PAYMENT INTENT (Protected)
+router.post("/create-payment-intent", verifyToken, async (req, res) => {
   try {
     const { price } = req.body;
     const amount = parseInt(price * 100);
-    // A minimum amount is often required. 50 here is 0.50 BDT.
-    if (!amount || amount < 50) {
+    if (!amount || amount < 50)
       return res
         .status(400)
         .send({ message: "Invalid amount. Minimum is 0.50 BDT" });
-    }
     const paymentIntent = await stripe.paymentIntents.create({
       amount: amount,
       currency: "bdt",
@@ -114,67 +108,64 @@ router.post("/create-payment-intent", async (req, res) => {
   }
 });
 
-// COMPLETE the payment after successful Stripe interaction.
-router.patch("/:id/complete", async (req, res) => {
+// COMPLETE the payment (Protected)
+router.patch("/:id/complete", verifyToken, async (req, res) => {
   try {
     const { id } = req.params;
     const { transactionId } = req.body;
     const filter = { _id: new ObjectId(id) };
+    // Security check: ensure user owns the payment
+    const paymentToUpdate = await collections.paymentsCollection.findOne(
+      filter
+    );
+    if (paymentToUpdate?.userEmail !== req.user.email) {
+      return res
+        .status(403)
+        .send({ message: "Forbidden: You cannot complete this payment." });
+    }
     const updateDoc = {
       $set: { status: "paid", transactionId: transactionId },
     };
     await collections.paymentsCollection.updateOne(filter, updateDoc);
-    const payment = await collections.paymentsCollection.findOne(filter);
-    if (payment) {
-      await collections.cartCollection.deleteOne({
-        userEmail: payment.userEmail,
-      });
-    }
+    await collections.cartCollection.deleteOne({
+      userEmail: paymentToUpdate.userEmail,
+    });
     res.status(200).send({ message: "Payment completed successfully." });
   } catch (error) {
     res.status(500).send({ message: "Failed to complete payment." });
   }
 });
 
-// --- THE FIX: ADD THIS MISSING ROUTE ---
-// ADMIN ROUTE TO ACCEPT A PAYMENT
-router.patch("/:id/accept", async (req, res) => {
+// ACCEPT a payment (Admin Only)
+router.patch("/:id/accept", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const { id } = req.params;
-    if (!ObjectId.isValid(id)) {
+    if (!ObjectId.isValid(id))
       return res.status(400).send({ message: "Invalid payment ID format." });
-    }
     const filter = { _id: new ObjectId(id), status: "pending" };
-    const updateDoc = {
-      $set: { status: "paid" },
-    };
+    const updateDoc = { $set: { status: "paid" } };
     const result = await collections.paymentsCollection.updateOne(
       filter,
       updateDoc
     );
-
-    if (result.matchedCount === 0) {
+    if (result.matchedCount === 0)
       return res
         .status(404)
         .send({ message: "Pending payment not found or already accepted." });
-    }
     res.status(200).send({ message: "Payment accepted.", ...result });
   } catch (error) {
-    console.error("Error accepting payment:", error);
     res.status(500).send({ message: "Failed to accept payment." });
   }
 });
 
-// --- GET Routes ---
-
-// GET seller's payment history
-router.get("/seller", async (req, res) => {
+// GET seller's payment history (Seller Only)
+router.get("/seller", verifyToken, verifySeller, async (req, res) => {
   try {
     const { email } = req.query;
-    if (!email) {
-      return res
-        .status(400)
-        .send({ message: "Seller email query is required." });
+    if (req.user.email !== email) {
+      return res.status(403).send({
+        message: "Forbidden: You can only access your own sales history.",
+      });
     }
     const query = { "items.sellerEmail": email };
     const payments = await collections.paymentsCollection
@@ -187,10 +178,15 @@ router.get("/seller", async (req, res) => {
   }
 });
 
-// GET user's payment history
-router.get("/history/:email", async (req, res) => {
+// GET user's payment history (Protected)
+router.get("/history/:email", verifyToken, async (req, res) => {
   try {
     const { email } = req.params;
+    if (req.user.email !== email) {
+      return res.status(403).send({
+        message: "Forbidden: You can only access your own payment history.",
+      });
+    }
     const payments = await collections.paymentsCollection
       .find({ userEmail: email })
       .sort({ createdAt: -1 })
@@ -201,8 +197,8 @@ router.get("/history/:email", async (req, res) => {
   }
 });
 
-// GET a single payment by its ID
-router.get("/:id", async (req, res) => {
+// GET a single payment by its ID (Protected)
+router.get("/:id", verifyToken, async (req, res) => {
   try {
     const { id } = req.params;
     let payment;
@@ -219,28 +215,42 @@ router.get("/:id", async (req, res) => {
     if (!payment) {
       return res.status(404).send({ message: "Payment not found." });
     }
+    // Security check: ensure user owns the payment or is an admin
+    const user = await collections.userCollection.findOne({
+      email: req.user.email,
+    });
+    if (payment.userEmail !== req.user.email && user?.role !== "admin") {
+      return res
+        .status(403)
+        .send({ message: "Forbidden: You cannot view this payment." });
+    }
     res.status(200).send(payment);
   } catch (error) {
     res.status(500).send({ message: "Failed to fetch payment details" });
   }
 });
 
-// --- DELETE Route ---
-
-// DELETE a pending payment (cancel order)
-router.delete("/:id", async (req, res) => {
+// DELETE a pending payment (cancel order) (Protected)
+router.delete("/:id", verifyToken, async (req, res) => {
   try {
     const { id } = req.params;
-    if (!ObjectId.isValid(id)) {
+    if (!ObjectId.isValid(id))
       return res.status(400).send({ message: "Invalid payment ID format." });
-    }
     const filter = { _id: new ObjectId(id), status: "pending" };
+    // Security check: ensure user owns the payment
+    const paymentToDelete = await collections.paymentsCollection.findOne(
+      filter
+    );
+    if (paymentToDelete?.userEmail !== req.user.email) {
+      return res
+        .status(403)
+        .send({ message: "Forbidden: You cannot cancel this order." });
+    }
     const result = await collections.paymentsCollection.deleteOne(filter);
-    if (result.deletedCount === 0) {
+    if (result.deletedCount === 0)
       return res
         .status(404)
         .send({ message: "Pending payment not found or already processed." });
-    }
     res.status(200).send({ message: "Pending payment cancelled.", ...result });
   } catch (error) {
     res.status(500).send({ message: "Failed to cancel payment." });
