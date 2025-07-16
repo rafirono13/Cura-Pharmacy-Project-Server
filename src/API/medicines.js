@@ -4,17 +4,58 @@ import { ObjectId } from "mongodb";
 
 const router = Router();
 
-// GET all medicines or filter by seller
+// GET all medicines with search, sort, and pagination
 router.get("/", async (req, res) => {
   try {
+    const { search, sort, sellerEmail, page = 1, limit = 10 } = req.query;
+
     let query = {};
-    if (req.query.sellerEmail) {
-      query = { sellerEmail: req.query.sellerEmail };
+
+    // --- Filter by Seller ---
+    if (sellerEmail) {
+      query.sellerEmail = sellerEmail;
     }
+
+    // --- Search Logic ---
+    if (search) {
+      query.$or = [
+        { name: { $regex: search, $options: "i" } },
+        { genericName: { $regex: search, $options: "i" } },
+        { company: { $regex: search, $options: "i" } },
+      ];
+    }
+
+    // --- Sort Logic ---
+    let sortOptions = {};
+    if (sort === "asc") {
+      sortOptions.price = 1;
+    } else if (sort === "desc") {
+      sortOptions.price = -1;
+    }
+
+    // --- Pagination Logic ---
+    const pageNumber = parseInt(page);
+    const limitNumber = parseInt(limit);
+    const skip = (pageNumber - 1) * limitNumber;
+
+    // --- Database Query ---
     const medicines = await collections.medicinesCollection
       .find(query)
+      .sort(sortOptions)
+      .skip(skip)
+      .limit(limitNumber)
       .toArray();
-    res.status(200).send(medicines);
+
+    const totalMedicines = await collections.medicinesCollection.countDocuments(
+      query
+    );
+
+    res.status(200).send({
+      medicines,
+      totalMedicines,
+      totalPages: Math.ceil(totalMedicines / limitNumber),
+      currentPage: pageNumber,
+    });
   } catch (error) {
     console.error("Error fetching medicines:", error);
     res.status(500).send({ message: "Failed to fetch medicines" });

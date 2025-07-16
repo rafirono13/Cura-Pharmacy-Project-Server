@@ -1,6 +1,6 @@
 import admin from "firebase-admin";
-// ES Modules allow you to import JSON files directly
-import serviceAccount from "../../serviceAccountKey.json" assert { type: "json" };
+
+import serviceAccount from "../../FirebaseServiceAccountKey.json" assert { type: "json" };
 
 // Initialize the Firebase Admin SDK
 admin.initializeApp({
@@ -9,5 +9,4 @@ admin.initializeApp({
 
 console.log("🔥 Firebase Admin initialized.");
 
-// Export the initialized admin object
 export default admin;

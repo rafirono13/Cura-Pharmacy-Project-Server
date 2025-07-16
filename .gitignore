@@ -7,7 +7,7 @@
 # IMPORTANT: Add your Firebase service account key file name here
 # to prevent it from being committed to the repository.
 # It contains sensitive credentials and should never be public.
-serviceAccountKey.json
+FirebaseServiceAccountKey.json
 
 # Dependencies
 node_modules/

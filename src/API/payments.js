@@ -6,6 +6,53 @@ import { ObjectId } from "mongodb";
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 const router = Router();
 
+// Route to get statistics for a single user's dashboard
+router.get("/user-stats", async (req, res) => {
+  try {
+    const { email } = req.query;
+    if (!email) {
+      return res.status(400).send({ message: "User email is required." });
+    }
+
+    // Pipeline to calculate stats based on payment status
+    const pipeline = [
+      { $match: { userEmail: email } },
+      {
+        $group: {
+          _id: "$status",
+          totalAmount: { $sum: "$amount" },
+          orderCount: { $sum: 1 },
+        },
+      },
+    ];
+
+    const results = await collections.paymentsCollection
+      .aggregate(pipeline)
+      .toArray();
+
+    // Initialize stats
+    let totalSpent = 0;
+    let totalOrders = 0;
+    let pendingOrders = 0;
+
+    // Process the aggregated data
+    results.forEach((result) => {
+      totalOrders += result.orderCount;
+      if (result._id === "paid") {
+        totalSpent = result.totalAmount;
+      }
+      if (result._id === "pending") {
+        pendingOrders = result.orderCount;
+      }
+    });
+
+    res.status(200).send({ totalSpent, totalOrders, pendingOrders });
+  } catch (error) {
+    console.error("Error fetching user stats:", error);
+    res.status(500).send({ message: "Failed to fetch user statistics" });
+  }
+});
+
 // --- ADMIN ROUTE TO GET ALL PAYMENTS ---
 router.get("/admin/all", async (req, res) => {
   try {
