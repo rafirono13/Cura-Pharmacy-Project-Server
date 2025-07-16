@@ -6,6 +6,7 @@
 - **Authentication:** Firebase Admin SDK (for token verification)
 - **Payments:** Stripe API
 - **Deployment:** Vercel
+- **Linting:** ESLint (for code quality and consistency)
 
 ---
 
